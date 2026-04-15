@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vol Surface Viewer</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    /* Modal */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.75);
+      z-index: 1000;
+      align-items: center;
+      justify-content: center;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal-box {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 8px;
+      padding: 1.5rem;
+      width: 800px;
+      max-width: 95vw;
+      max-height: 85vh;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .modal-title { color: #58a6ff; font-size: 0.95rem; letter-spacing: 0.05em; }
+    .modal-close {
+      background: none; border: none; color: #8b949e;
+      font-size: 1.4rem; cursor: pointer; line-height: 1;
+    }
+    .modal-close:hover { color: #e6edf3; }
+    .modal-stats {
+      display: flex; gap: 2rem; font-size: 0.8rem; color: #8b949e;
+    }
+    .modal-stats span { color: #e6edf3; font-weight: bold; }
+    .chart-container { position: relative; flex: 1; min-height: 300px; }
+
+    /* Clickable cells */
+    td.clickable { cursor: pointer; }
+    td.clickable:hover { filter: brightness(1.5) !important; outline: 1px solid #58a6ff; }
+
+    body {
+      background: #0d1117;
+      color: #e6edf3;
+      font-family: 'Courier New', Courier, monospace;
+      padding: 2.5rem 3rem;
+      min-height: 100vh;
+    }
+
+    h1 {
+      font-size: 1.4rem;
+      color: #58a6ff;
+      letter-spacing: 0.08em;
+      margin-bottom: 1.75rem;
+      text-transform: uppercase;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 0.75rem;
+      align-items: center;
+      margin-bottom: 1.75rem;
+    }
+
+    input[type="text"] {
+      background: #161b22;
+      border: 1px solid #30363d;
+      color: #e6edf3;
+      padding: 0.5rem 1rem;
+      font-family: inherit;
+      font-size: 0.95rem;
+      border-radius: 4px;
+      width: 140px;
+      outline: none;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      transition: border-color 0.15s;
+    }
+
+    input[type="text"]:focus {
+      border-color: #58a6ff;
+    }
+
+    input[type="text"]::placeholder {
+      color: #484f58;
+      text-transform: none;
+      letter-spacing: normal;
+    }
+
+    button {
+      background: #1f6feb;
+      border: none;
+      color: #fff;
+      padding: 0.5rem 1.3rem;
+      font-family: inherit;
+      font-size: 0.95rem;
+      border-radius: 4px;
+      cursor: pointer;
+      letter-spacing: 0.04em;
+      transition: background 0.15s;
+    }
+
+    button:hover { background: #388bfd; }
+    button:active { background: #1158c7; }
+
+    button:disabled {
+      background: #21262d;
+      color: #484f58;
+      cursor: not-allowed;
+    }
+
+    .meta {
+      display: flex;
+      gap: 2.5rem;
+      margin-bottom: 1.25rem;
+      font-size: 0.875rem;
+      color: #8b949e;
+    }
+
+    .meta .label { color: #8b949e; }
+    .meta .value { color: #e6edf3; font-weight: bold; }
+
+    .error {
+      color: #f85149;
+      padding: 0.6rem 0.9rem;
+      border: 1px solid rgba(248, 81, 73, 0.3);
+      border-radius: 4px;
+      background: rgba(248, 81, 73, 0.08);
+      font-size: 0.875rem;
+      margin-bottom: 1rem;
+    }
+
+    .loading {
+      color: #8b949e;
+      font-size: 0.875rem;
+      animation: pulse 1.2s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    .tables-row {
+      display: flex;
+      gap: 2.5rem;
+      align-items: flex-start;
+      flex-wrap: wrap;
+    }
+
+    .table-block h3 {
+      font-size: 0.75rem;
+      color: #8b949e;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-bottom: 0.6rem;
+    }
+
+    .table-wrapper {
+      overflow-x: auto;
+    }
+
+    table {
+      border-collapse: collapse;
+      font-size: 0.825rem;
+      width: auto;
+      min-width: 600px;
+    }
+
+    thead th {
+      background: #161b22;
+      color: #8b949e;
+      padding: 0.5rem 1.1rem;
+      text-align: right;
+      border: 1px solid #21262d;
+      font-weight: normal;
+      letter-spacing: 0.06em;
+      white-space: nowrap;
+    }
+
+    thead th:first-child {
+      text-align: left;
+      color: #58a6ff;
+      padding-left: 0.85rem;
+    }
+
+    tbody td {
+      padding: 0.38rem 1.1rem;
+      text-align: right;
+      border: 1px solid #1a1f27;
+      white-space: nowrap;
+    }
+
+    tbody td:first-child {
+      text-align: left;
+      color: #8b949e;
+      background: #161b22 !important;
+      padding-left: 0.85rem;
+    }
+
+    tbody tr:hover td {
+      filter: brightness(1.2);
+    }
+
+    tbody tr:hover td:first-child {
+      color: #e6edf3;
+    }
+
+    .null-cell {
+      color: #2d333b;
+    }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <h1>Vol Surface Viewer</h1>
+
+  <div class="input-row">
+    <input type="text" id="ticker" placeholder="SPY" maxlength="10" autocomplete="off" spellcheck="false" />
+    <button id="loadBtn" onclick="loadSurface()">Load Surface</button>
+  </div>
+
+  <!-- Modal -->
+  <div class="modal-overlay" id="modalOverlay" onclick="closeModal(event)">
+    <div class="modal-box">
+      <div class="modal-header">
+        <div class="modal-title" id="modalTitle"></div>
+        <button class="modal-close" onclick="closeModal()">&times;</button>
+      </div>
+      <div class="modal-stats" id="modalStats"></div>
+      <div class="chart-container">
+        <canvas id="histChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div id="status"></div>
+  <div id="output"></div>
+
+  <hr style="border-color:#21262d;margin:2.5rem 0" />
+
+  <h1>Vol Spread Viewer</h1>
+  <div class="input-row">
+    <input type="text" id="ticker1" placeholder="SPY" maxlength="10" autocomplete="off" spellcheck="false" />
+    <input type="text" id="ticker2" placeholder="EEM" maxlength="10" autocomplete="off" spellcheck="false" />
+    <label style="color:#8b949e;font-size:0.875rem">Base:</label>
+    <select id="baseSelect" style="background:#161b22;border:1px solid #30363d;color:#e6edf3;padding:0.5rem;border-radius:4px;font-family:inherit;font-size:0.875rem">
+      <option value="1">Ticker 1</option>
+      <option value="2">Ticker 2</option>
+    </select>
+    <button id="spreadBtn" onclick="loadSpread()">Load Spread</button>
+  </div>
+  <div id="spreadStatus"></div>
+  <div id="spreadOutput"></div>
+
+  <script>
+    const DELTA_FIELD_NAMES = ['vol95','vol90','vol75','vol50','vol25','vol10','vol5'];
+
+    document.getElementById('ticker').addEventListener('keydown', e => {
+      if (e.key === 'Enter') loadSurface();
+    });
+
+    async function loadSurface() {
+      const tickerInput = document.getElementById('ticker');
+      const ticker = tickerInput.value.trim().toUpperCase();
+      if (!ticker) return;
+
+      const btn = document.getElementById('loadBtn');
+      const status = document.getElementById('status');
+      const output = document.getElementById('output');
+
+      btn.disabled = true;
+      status.innerHTML = '<div class="loading">Fetching vol surface&hellip;</div>';
+      output.innerHTML = '';
+
+      try {
+        const resp = await fetch(`/api/vol-surface?ticker=${encodeURIComponent(ticker)}`);
+        const data = await resp.json();
+
+        if (!resp.ok || data.error) {
+          status.innerHTML = `<div class="error">${data.error || 'Unknown error'}</div>`;
+          return;
+        }
+
+        status.innerHTML = '';
+        renderSurface(data);
+        loadPercentiles(ticker);
+        loadGreeks(ticker);
+      } catch (e) {
+        status.innerHTML = `<div class="error">Request failed: ${e.message}</div>`;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function renderSurface(data) {
+      const output = document.getElementById('output');
+
+      const spot = data.spot != null ? `$${Number(data.spot).toFixed(2)}` : 'N/A';
+      const metaHtml = `
+        <div class="meta">
+          <div><span class="label">Ticker&nbsp;</span><span class="value">${data.ticker}</span></div>
+          <div><span class="label">Trade Date&nbsp;</span><span class="value">${data.tradeDate || 'N/A'}</span></div>
+          <div><span class="label">Spot&nbsp;</span><span class="value">${spot}</span></div>
+          <div><span class="label">Expiries&nbsp;</span><span class="value">${data.rows.length}</span></div>
+        </div>
+      `;
+
+      const numCols = data.headers.length;
+      const colMin = new Array(numCols).fill(Infinity);
+      const colMax = new Array(numCols).fill(-Infinity);
+
+      for (const row of data.rows) {
+        for (let i = 0; i < numCols; i++) {
+          const v = row.vols[i];
+          if (v != null && isFinite(v)) {
+            if (v < colMin[i]) colMin[i] = v;
+            if (v > colMax[i]) colMax[i] = v;
+          }
+        }
+      }
+
+      let tableHtml = '<div class="table-wrapper"><table><thead><tr><th>Expiry</th><th>DTE</th>';
+      for (const h of data.headers) {
+        tableHtml += `<th>${h}</th>`;
+      }
+      tableHtml += '<th>Conf</th></tr></thead><tbody>';
+
+      for (const row of data.rows) {
+        tableHtml += `<tr><td>${row.expiry}</td><td style="text-align:right;color:#8b949e">${row.dte}</td>`;
+        for (let i = 0; i < numCols; i++) {
+          const v = row.vols[i];
+          if (v == null || !isFinite(v)) {
+            tableHtml += '<td class="null-cell">&mdash;</td>';
+          } else {
+            const c = volColor(v, colMin[i], colMax[i]);
+            const df = DELTA_FIELD_NAMES[i];
+            tableHtml += `<td class="clickable" style="background:${c.bg};color:${c.fg}" onclick="showHistory('${data.ticker}',${row.dte},'${df}','${data.headers[i]}','${row.expiry}')">${v.toFixed(2)}%</td>`;
+          }
+        }
+        const conf = row.confidence;
+        if (conf == null) {
+          tableHtml += '<td class="null-cell">&mdash;</td>';
+        } else {
+          const confColor = conf >= 80 ? '#3fb950' : conf >= 50 ? '#e3b341' : '#f85149';
+          tableHtml += `<td style="text-align:right;color:${confColor}">${conf}%</td>`;
+        }
+        tableHtml += '</tr>';
+      }
+
+      tableHtml += '</tbody></table></div>';
+
+      output.innerHTML = metaHtml +
+        `<div class="tables-row"><div class="table-block"><h3>Implied Vol Surface</h3>${tableHtml}</div><div class="table-block" id="pctTable"><h3>IV Percentile (2-yr History)</h3><div style="color:#8b949e;font-size:0.8rem">Loading&hellip;</div></div></div>` +
+        `<div id="greeksTable" style="margin-top:2rem"><h3>Term Structure: ATM | 25d RR | 25d BF (with 2-yr Percentiles)</h3><div style="color:#8b949e;font-size:0.8rem">Loading&hellip;</div></div>`;
+    }
+
+    async function loadPercentiles(ticker) {
+      try {
+        const resp = await fetch(`/api/vol-percentile?ticker=${encodeURIComponent(ticker)}`);
+        const data = await resp.json();
+        const container = document.getElementById('pctTable');
+        if (!container) return;
+        if (!resp.ok || data.error) {
+          container.innerHTML = `<h3>IV Percentile (2-yr History)</h3><div style="color:#f85149;font-size:0.8rem">${data.error}</div>`;
+          return;
+        }
+        container.innerHTML = '<h3>IV Percentile (2-yr History)</h3>' + renderPctTable(data);
+      } catch (e) {
+        const container = document.getElementById('pctTable');
+        if (container) container.innerHTML = `<h3>IV Percentile (2-yr History)</h3><div style="color:#f85149;font-size:0.8rem">Failed: ${e.message}</div>`;
+      }
+    }
+
+    function renderPctTable(data) {
+      let html = '<div class="table-wrapper"><table><thead><tr><th>Expiry</th><th>DTE</th>';
+      for (const h of data.headers) html += `<th>${h}</th>`;
+      html += '</tr></thead><tbody>';
+
+      for (const row of data.rows) {
+        html += `<tr><td>${row.expiry}</td><td style="text-align:right;color:#8b949e">${row.dte}</td>`;
+        for (let i = 0; i < row.percentiles.length; i++) {
+          const p = row.percentiles[i];
+          const df = DELTA_FIELD_NAMES[i];
+          if (p == null) {
+            html += '<td class="null-cell">&mdash;</td>';
+          } else {
+            const c = pctColor(p);
+            html += `<td class="clickable" style="background:${c.bg};color:${c.fg}" onclick="showHistory('${data.ticker}',${row.dte},'${df}','${data.headers[i]}','${row.expiry}')">${p.toFixed(0)}%</td>`;
+          }
+        }
+        html += '</tr>';
+      }
+      html += '</tbody></table></div>';
+      return html;
+    }
+
+    function pctColor(p) {
+      // 0% = very cheap (green), 100% = very rich (red)
+      const t = p / 100;
+      const hue = Math.round(120 * (1 - t));
+      const bgL = 18 + t * 10;
+      const fgL = 72 - t * 10;
+      return {
+        bg: `hsl(${hue},60%,${bgL.toFixed(1)}%)`,
+        fg: `hsl(${hue},80%,${fgL.toFixed(1)}%)`
+      };
+    }
+
+    function volColor(v, min, max) {
+      // 0 = low vol (green), 1 = high vol (red)
+      const t = max === min ? 0.5 : Math.max(0, Math.min(1, (v - min) / (max - min)));
+      // Hue: 120 = green, 60 = yellow, 0 = red
+      const hue = Math.round(120 * (1 - t));
+      const sat = 60;
+      const bgL = 18 + t * 10;   // darker cells for high vol
+      const fgL = 72 - t * 10;   // slightly dimmer text for high vol cells
+      return {
+        bg: `hsl(${hue},${sat}%,${bgL.toFixed(1)}%)`,
+        fg: `hsl(${hue},80%,${fgL.toFixed(1)}%)`
+      };
+    }
+
+    async function loadGreeks(ticker) {
+      try {
+        const resp = await fetch(`/api/vol-greeks?ticker=${encodeURIComponent(ticker)}`);
+        const data = await resp.json();
+        // Append greeks table below the existing output
+        const container = document.getElementById('greeksTable');
+        if (!container) return;
+        if (!resp.ok || data.error) {
+          container.innerHTML = `<h3>Term Structure: ATM | 25d RR | 25d BF (with Percentiles)</h3><div style="color:#f85149;font-size:0.8rem">${data.error}</div>`;
+          return;
+        }
+        container.innerHTML = '<h3>Term Structure: ATM | 25d RR | 25d BF (with 2-yr Percentiles)</h3>' + renderGreeksTable(data);
+      } catch(e) {
+        const c = document.getElementById('greeksTable');
+        if (c) c.innerHTML = `<h3>Term Structure</h3><div style="color:#f85149;font-size:0.8rem">${e.message}</div>`;
+      }
+    }
+
+    function renderGreeksTable(data) {
+      let html = '<div class="table-wrapper"><table><thead><tr>';
+      html += '<th>Expiry</th><th>DTE</th>';
+      html += '<th>ATM</th><th>ATM Pct</th>';
+      html += '<th>25d RR</th><th>RR Pct</th>';
+      html += '<th>25d BF</th><th>BF Pct</th>';
+      html += '</tr></thead><tbody>';
+
+      for (const row of data.rows) {
+        html += `<tr><td>${row.expiry}</td><td style="text-align:right;color:#8b949e">${row.dte}</td>`;
+
+        // ATM vol
+        html += `<td class="clickable" style="text-align:right;color:#58a6ff" onclick="showHistory('${data.ticker}',${row.dte},'vol50','ATM','${row.expiry}')">${row.atm != null ? row.atm.toFixed(2)+'%' : '—'}</td>`;
+        html += pctCellClickable(row.atm_pct, data.ticker, row.dte, 'vol50', 'ATM', row.expiry);
+
+        // 25d RR
+        const rrColor = row.rr25 > 0 ? '#f85149' : '#3fb950';
+        const rrSign = row.rr25 != null && row.rr25 >= 0 ? '+' : '';
+        html += `<td class="clickable" style="text-align:right;color:${rrColor}" onclick="showHistory('${data.ticker}',${row.dte},'vol75','25Δp','${row.expiry}')">${row.rr25 != null ? rrSign+row.rr25.toFixed(2)+'%' : '—'}</td>`;
+        html += pctCellClickable(row.rr_pct, data.ticker, row.dte, 'vol75', '25Δp', row.expiry);
+
+        // 25d BF
+        html += `<td class="clickable" style="text-align:right;color:#e3b341" onclick="showHistory('${data.ticker}',${row.dte},'vol75','25Δp','${row.expiry}')">${row.bf25 != null ? row.bf25.toFixed(2)+'%' : '—'}</td>`;
+        html += pctCellClickable(row.bf_pct, data.ticker, row.dte, 'vol75', '25Δp', row.expiry);
+
+        html += '</tr>';
+      }
+      html += '</tbody></table></div>';
+      return html;
+    }
+
+    let histChartInstance = null;
+
+    async function showHistory(ticker, dte, delta, deltaLabel, expiry) {
+      document.getElementById('modalTitle').textContent = `${ticker} | DTE ${dte} (${expiry}) | ${deltaLabel} — 2-yr History`;
+      document.getElementById('modalStats').innerHTML = '<span style="color:#8b949e">Loading&hellip;</span>';
+      document.getElementById('modalOverlay').classList.add('open');
+
+      try {
+        const resp = await fetch(`/api/vol-history?ticker=${ticker}&dte=${dte}&delta=${delta}`);
+        const data = await resp.json();
+        if (!resp.ok || data.error) {
+          document.getElementById('modalStats').innerHTML = `<span style="color:#f85149">${data.error}</span>`;
+          return;
+        }
+
+        document.getElementById('modalStats').innerHTML = `
+          <div>25th pct: <span>${data.p25}%</span></div>
+          <div>Median: <span>${data.p50}%</span></div>
+          <div>75th pct: <span>${data.p75}%</span></div>
+          <div>Observations: <span>${data.count}</span></div>
+        `;
+
+        if (histChartInstance) { histChartInstance.destroy(); histChartInstance = null; }
+
+        const ctx = document.getElementById('histChart').getContext('2d');
+        histChartInstance = new Chart(ctx, {
+          type: 'line',
+          data: {
+            labels: data.dates,
+            datasets: [
+              {
+                label: `${ticker} ${deltaLabel} IV`,
+                data: data.vals,
+                borderColor: '#58a6ff',
+                borderWidth: 1.5,
+                pointRadius: 0,
+                tension: 0.3,
+                fill: false,
+              },
+              {
+                label: '75th Pct',
+                data: new Array(data.dates.length).fill(data.p75),
+                borderColor: 'rgba(248,81,73,0.5)',
+                borderWidth: 1,
+                borderDash: [4,4],
+                pointRadius: 0,
+                fill: '+1',
+                backgroundColor: 'rgba(248,81,73,0.08)',
+              },
+              {
+                label: '25th Pct',
+                data: new Array(data.dates.length).fill(data.p25),
+                borderColor: 'rgba(63,185,80,0.5)',
+                borderWidth: 1,
+                borderDash: [4,4],
+                pointRadius: 0,
+                fill: false,
+              },
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false,
+            plugins: {
+              legend: { labels: { color: '#8b949e', boxWidth: 12 } },
+              tooltip: {
+                mode: 'index',
+                intersect: false,
+                callbacks: { label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y.toFixed(2)}%` }
+              }
+            },
+            scales: {
+              x: {
+                ticks: { color: '#8b949e', maxTicksLimit: 10, maxRotation: 0 },
+                grid: { color: '#21262d' }
+              },
+              y: {
+                ticks: { color: '#8b949e', callback: v => v.toFixed(1)+'%' },
+                grid: { color: '#21262d' }
+              }
+            }
+          }
+        });
+      } catch(e) {
+        document.getElementById('modalStats').innerHTML = `<span style="color:#f85149">${e.message}</span>`;
+      }
+    }
+
+    function closeModal(e) {
+      if (e && e.target !== document.getElementById('modalOverlay')) return;
+      document.getElementById('modalOverlay').classList.remove('open');
+      if (histChartInstance) { histChartInstance.destroy(); histChartInstance = null; }
+    }
+
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+    function pctCell(p) {
+      if (p == null) return '<td class="null-cell">&mdash;</td>';
+      const c = pctColor(p);
+      return `<td style="text-align:right;background:${c.bg};color:${c.fg}">${p.toFixed(0)}%</td>`;
+    }
+
+    function pctCellClickable(p, ticker, dte, delta, deltaLabel, expiry) {
+      if (p == null) return '<td class="null-cell">&mdash;</td>';
+      const c = pctColor(p);
+      return `<td class="clickable" style="text-align:right;background:${c.bg};color:${c.fg}" onclick="showHistory('${ticker}',${dte},'${delta}','${deltaLabel}','${expiry}')">${p.toFixed(0)}%</td>`;
+    }
+
+    async function loadSpread() {
+      const t1 = document.getElementById('ticker1').value.trim().toUpperCase();
+      const t2 = document.getElementById('ticker2').value.trim().toUpperCase();
+      const baseNum = document.getElementById('baseSelect').value;
+      const base = baseNum === '1' ? t1 : t2;
+      if (!t1 || !t2) return;
+
+      const btn = document.getElementById('spreadBtn');
+      const status = document.getElementById('spreadStatus');
+      const output = document.getElementById('spreadOutput');
+
+      btn.disabled = true;
+      status.innerHTML = '<div class="loading">Fetching spread&hellip;</div>';
+      output.innerHTML = '';
+
+      try {
+        // Fetch all three in parallel
+        const [r1, r2, rs] = await Promise.all([
+          fetch(`/api/vol-surface?ticker=${t1}`).then(r => r.json()),
+          fetch(`/api/vol-surface?ticker=${t2}`).then(r => r.json()),
+          fetch(`/api/vol-spread?ticker1=${t1}&ticker2=${t2}&base=${base}`).then(r => r.json()),
+        ]);
+
+        if (r1.error || r2.error || rs.error) {
+          status.innerHTML = `<div class="error">${r1.error || r2.error || rs.error}</div>`;
+          return;
+        }
+
+        status.innerHTML = '';
+        renderSpread(r1, r2, rs, base);
+      } catch (e) {
+        status.innerHTML = `<div class="error">Request failed: ${e.message}</div>`;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function renderSpread(d1, d2, ds, base) {
+      const output = document.getElementById('spreadOutput');
+      const other = base === d1.ticker ? d2.ticker : d1.ticker;
+
+      const metaHtml = `
+        <div class="meta">
+          <div><span class="label">${d1.ticker} Spot&nbsp;</span><span class="value">$${Number(d1.spot).toFixed(2)}</span></div>
+          <div><span class="label">${d2.ticker} Spot&nbsp;</span><span class="value">$${Number(d2.spot).toFixed(2)}</span></div>
+          <div><span class="label">Spread&nbsp;</span><span class="value">${other} - ${base} (vol %)</span></div>
+          <div><span class="label">Common Expiries&nbsp;</span><span class="value">${ds.rows.length}</span></div>
+        </div>
+      `;
+
+      output.innerHTML = metaHtml + `<div class="tables-row">
+        <div class="table-block"><h3>${d1.ticker} Surface</h3>${buildVolTable(d1, true)}</div>
+        <div class="table-block"><h3>${d2.ticker} Surface</h3>${buildVolTable(d2, true)}</div>
+        <div class="table-block"><h3>Spread + Pct (${other} - ${base})</h3>${buildSpreadTable(ds)}</div>
+      </div>`;
+    }
+
+    function buildVolTable(data, clickable = false) {
+      const numCols = data.headers.length;
+      const colMin = new Array(numCols).fill(Infinity);
+      const colMax = new Array(numCols).fill(-Infinity);
+      for (const row of data.rows) {
+        for (let i = 0; i < numCols; i++) {
+          const v = row.vols[i];
+          if (v != null && isFinite(v)) { colMin[i] = Math.min(colMin[i], v); colMax[i] = Math.max(colMax[i], v); }
+        }
+      }
+      let html = '<div class="table-wrapper"><table><thead><tr><th>Expiry</th><th>DTE</th>';
+      for (const h of data.headers) html += `<th>${h}</th>`;
+      html += '</tr></thead><tbody>';
+      for (const row of data.rows) {
+        html += `<tr><td>${row.expiry}</td><td style="text-align:right;color:#8b949e">${row.dte}</td>`;
+        for (let i = 0; i < numCols; i++) {
+          const v = row.vols[i];
+          if (v == null || !isFinite(v)) { html += '<td class="null-cell">&mdash;</td>'; }
+          else {
+            const c = volColor(v, colMin[i], colMax[i]);
+            const df = DELTA_FIELD_NAMES[i];
+            if (clickable) {
+              html += `<td class="clickable" style="background:${c.bg};color:${c.fg}" onclick="showHistory('${data.ticker}',${row.dte},'${df}','${data.headers[i]}','${row.expiry}')">${v.toFixed(2)}%</td>`;
+            } else {
+              html += `<td style="background:${c.bg};color:${c.fg}">${v.toFixed(2)}%</td>`;
+            }
+          }
+        }
+        html += '</tr>';
+      }
+      html += '</tbody></table></div>';
+      return html;
+    }
+
+    function buildSpreadTable(ds) {
+      const numCols = ds.headers.length;
+      let html = '<div class="table-wrapper"><table><thead><tr><th>Expiry</th><th>DTE</th>';
+      for (const h of ds.headers) html += `<th>${h}<br><small style="color:#484f58">Sprd|Pct</small></th>`;
+      html += '<th>25d RR<br><small style="color:#484f58">Sprd|Pct</small></th>';
+      html += '<th>25d BF<br><small style="color:#484f58">Sprd|Pct</small></th>';
+      html += '</tr></thead><tbody>';
+      for (const row of ds.rows) {
+        html += `<tr><td>${row.expiry}</td><td style="text-align:right;color:#8b949e">${row.dte}</td>`;
+        for (let i = 0; i < numCols; i++) {
+          const sv = row.spread_vols[i];
+          const sp = row.spread_pcts[i];
+          if (sv == null) { html += '<td class="null-cell">&mdash;</td>'; continue; }
+          const sign = sv >= 0 ? '+' : '';
+          const c = sp != null ? pctColor(sp) : {bg:'#1a1f27', fg:'#8b949e'};
+          const pctStr = sp != null ? `<span style="font-size:0.7rem;color:${pctColor(sp).fg}">${sp.toFixed(0)}%</span>` : '<span style="color:#484f58">--</span>';
+          const df = DELTA_FIELD_NAMES[i];
+          html += `<td class="clickable" style="background:${c.bg};text-align:center" onclick="showHistory('${ds.ticker1}',${row.dte},'${df}','${ds.headers[i]}','${row.expiry}')"><div style="color:${sv>=0?'#3fb950':'#f85149'}">${sign}${sv.toFixed(2)}%</div>${pctStr}</td>`;
+        }
+        // Spread RR — click shows base ticker 25d put history
+        const srr = row.spread_rr;
+        const srrP = row.rr_spread_pct;
+        if (srr == null) { html += '<td class="null-cell">&mdash;</td>'; }
+        else {
+          const sign = srr >= 0 ? '+' : '';
+          const c = srrP != null ? pctColor(srrP) : {bg:'#1a1f27', fg:'#8b949e'};
+          const pStr = srrP != null ? `<span style="font-size:0.7rem;color:${pctColor(srrP).fg}">${srrP.toFixed(0)}%</span>` : '<span style="color:#484f58">--</span>';
+          html += `<td class="clickable" style="background:${c.bg};text-align:center" onclick="showHistory('${ds.ticker1}',${row.dte},'vol75','25Δp RR','${row.expiry}')"><div style="color:${srr>=0?'#f85149':'#3fb950'}">${sign}${srr.toFixed(2)}%</div>${pStr}</td>`;
+        }
+        // Spread BF — click shows base ticker 25d BF history
+        const sbf = row.spread_bf;
+        const sbfP = row.bf_spread_pct;
+        if (sbf == null) { html += '<td class="null-cell">&mdash;</td>'; }
+        else {
+          const sign = sbf >= 0 ? '+' : '';
+          const c = sbfP != null ? pctColor(sbfP) : {bg:'#1a1f27', fg:'#8b949e'};
+          const pStr = sbfP != null ? `<span style="font-size:0.7rem;color:${pctColor(sbfP).fg}">${sbfP.toFixed(0)}%</span>` : '<span style="color:#484f58">--</span>';
+          html += `<td class="clickable" style="background:${c.bg};text-align:center" onclick="showHistory('${ds.ticker1}',${row.dte},'vol25','25Δc BF','${row.expiry}')"><div style="color:${sbf>=0?'#e3b341':'#8b949e'}">${sign}${sbf.toFixed(2)}%</div>${pStr}</td>`;
+        }
+        html += '</tr>';
+      }
+      html += '</tbody></table></div>';
+      return html;
+    }
+  </script>
+</body>
+</html>
